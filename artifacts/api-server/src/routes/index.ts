@@ -20,7 +20,7 @@ router.use(redemptionsRouter);
 router.use(statsRouter);
 router.use(controlRouter);
 router.use(paymentsRouter);
-router.use(analyticsRouter);
+router.use("/analytics", analyticsRouter);
 router.use(gamesRouter);
 
 router.use((req, res) => {

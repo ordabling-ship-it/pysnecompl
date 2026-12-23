@@ -1,6 +1,9 @@
 export function hasAnalyticsAccess(user) {
   if (!user) return false;
-  return user.role === "master_admin" || user.role === "moderator";
+  if (user.role === "master_admin") return true;
+  return user.role === "moderator" &&
+    typeof user.slug === "string" &&
+    user.slug.toLowerCase() === "don_lisciasty";
 }
 
 export function analyticsAccessStatus(user) {

@@ -111,7 +111,7 @@ router.use(async (req, res, next) => {
   next();
 });
 
-router.get("/analytics/filters", async (_req, res): Promise<void> => {
+router.get("/filters", async (_req, res): Promise<void> => {
   try {
     const [categories, eventTypes] = await Promise.all([
       pool.query("SELECT DISTINCT category FROM markers WHERE category IS NOT NULL AND category <> '' ORDER BY category LIMIT 200"),
@@ -121,7 +121,7 @@ router.get("/analytics/filters", async (_req, res): Promise<void> => {
   } catch (error) { filterError(res, error); }
 });
 
-router.get("/analytics/overview", async (req, res): Promise<void> => {
+router.get("/overview", async (req, res): Promise<void> => {
   let filters: Filters;
   try { filters = parseFilters(req); } catch (error) { filterError(res, error); return; }
   const duration = filters.to.getTime() - filters.from.getTime();
@@ -269,7 +269,7 @@ router.get("/analytics/overview", async (req, res): Promise<void> => {
   });
 });
 
-router.get("/analytics/users", async (req, res): Promise<void> => {
+router.get("/users", async (req, res): Promise<void> => {
   try {
     const filters = parseFilters(req); const page = pageParams(req);
     const sort = typeof req.query.sort === "string" ? req.query.sort : "active";
@@ -307,7 +307,7 @@ router.get("/analytics/users", async (req, res): Promise<void> => {
   } catch (error) { filterError(res, error); }
 });
 
-router.get("/analytics/users/:userId", async (req, res): Promise<void> => {
+router.get("/users/:userId", async (req, res): Promise<void> => {
   const userId = Number(req.params.userId);
   if (!Number.isSafeInteger(userId) || userId < 1) { res.status(400).json({ error: "Nieprawidłowe konto." }); return; }
   let filters: Filters;
@@ -323,7 +323,7 @@ router.get("/analytics/users/:userId", async (req, res): Promise<void> => {
   res.json({ user, activity: activityResult.rows, pins: pinsResult.rows, payments: paymentsResult.rows });
 });
 
-router.get("/analytics/pins", async (req, res): Promise<void> => {
+router.get("/pins", async (req, res): Promise<void> => {
   try {
     const filters = parseFilters(req); const page = pageParams(req);
     const params: unknown[] = [];
@@ -344,7 +344,7 @@ router.get("/analytics/pins", async (req, res): Promise<void> => {
   } catch (error) { filterError(res, error); }
 });
 
-router.get("/analytics/finance", async (req, res): Promise<void> => {
+router.get("/finance", async (req, res): Promise<void> => {
   try {
     const filters = parseFilters(req); const page = pageParams(req);
     const params: unknown[] = [];
@@ -402,7 +402,7 @@ router.get("/analytics/finance", async (req, res): Promise<void> => {
   } catch (error) { filterError(res, error); }
 });
 
-router.get("/analytics/activity", async (req, res): Promise<void> => {
+router.get("/activity", async (req, res): Promise<void> => {
   try {
     const filters = parseFilters(req); const page = pageParams(req);
     const params: unknown[] = [];
@@ -420,7 +420,7 @@ router.get("/analytics/activity", async (req, res): Promise<void> => {
   } catch (error) { filterError(res, error); }
 });
 
-router.get("/analytics/export.csv", async (req, res): Promise<void> => {
+router.get("/export.csv", async (req, res): Promise<void> => {
   try {
     const filters = parseFilters(req);
     const dataset = req.query.dataset;

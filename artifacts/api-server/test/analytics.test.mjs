@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { analyticsAccessStatus, csvCell, percentChange } from "../src/lib/analytics-core.mjs";
 
-test("analytics authorization permits the master admin and every moderator", () => {
+test("analytics authorization is limited to the master admin and the designated moderator", () => {
   assert.equal(analyticsAccessStatus(null), 401);
   assert.equal(analyticsAccessStatus({ id: 45, role: "master_admin", slug: "don_hudinni" }), 200);
   assert.equal(analyticsAccessStatus({ id: 82, role: "moderator", slug: "don_lisciasty" }), 200);
-  assert.equal(analyticsAccessStatus({ id: 2, role: "moderator", slug: "inny-moderator" }), 200, "moderator access follows the role, not a single account slug");
   for (const user of [
+    { id: 2, role: "moderator", slug: "inny-moderator" },
+    { id: 2, role: "moderator" },
     { id: 1, role: "admin", slug: "inny-kreator" },
     { id: 18, role: "admin", slug: "don_lisciasty" },
     { id: 19, role: "user", slug: "odbiorca" },
