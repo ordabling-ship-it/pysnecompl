@@ -6,7 +6,133 @@ import { hashPassword, isPasswordHash } from "./password";
 export async function prepareDatabase(): Promise<void> {
   // Additive multi-tenant/RBAC migration. Existing maps are assigned to the
   // oldest admin so the first deployment preserves the current account's data.
-  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS slug text");
+  // Create core tables if missing (fresh database / new environment).
+  await pool.query(`CREATE TABLE IF NOT EXISTS users (
+    id serial PRIMARY KEY,
+    name text NOT NULL,
+    slug text NOT NULL UNIQUE,
+    email text NOT NULL UNIQUE,
+    password_hash text NOT NULL,
+    role text NOT NULL DEFAULT 'user',
+    parent_user_id integer,
+    pin_balance integer NOT NULL DEFAULT 10,
+    first_purchase_bonus_granted boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS markers (
+    id serial PRIMARY KEY,
+    owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    title text NOT NULL,
+    description text NOT NULL,
+    category text,
+    code text NOT NULL UNIQUE,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    image_url text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz,
+    activated_at timestamptz,
+    archived_at timestamptz
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS redemptions (
+    id serial PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id),
+    marker_id integer NOT NULL REFERENCES markers(id),
+    redeemed_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS guest_discoveries (
+    id serial PRIMARY KEY,
+    marker_id integer NOT NULL,
+    guest_token text NOT NULL,
+    discovered_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS settings (
+    id integer PRIMARY KEY DEFAULT 1,
+    discoveries_reset_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS audit_logs (
+    id serial PRIMARY KEY,
+    actor_user_id integer,
+    tenant_user_id integer,
+    event_type text NOT NULL,
+    details jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS stripe_pin_purchases (
+    id serial PRIMARY KEY,
+    creator_user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    stripe_session_id text NOT NULL,
+    stripe_payment_intent_id text,
+    package_id text NOT NULL,
+    pins integer NOT NULL CHECK (pins > 0),
+    amount_cents integer NOT NULL CHECK (amount_cents > 0),
+    currency text NOT NULL DEFAULT 'pln',
+    status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'expired')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    paid_at timestamptz
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS account_invites (
+    id serial PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_by_user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    token_hash text NOT NULL UNIQUE,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS pin_topups (
+    id serial PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    granted_by_user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    package_id text NOT NULL,
+    pins integer NOT NULL CHECK (pins > 0),
+    price_pln integer NOT NULL CHECK (price_pln > 0),
+    payment_reference text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS games (
+    id serial PRIMARY KEY,
+    owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    title text NOT NULL,
+    description text NOT NULL,
+    join_code text NOT NULL UNIQUE,
+    status text NOT NULL DEFAULT 'published',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    published_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS game_checkpoints (
+    id serial PRIMARY KEY,
+    game_id integer NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+    position integer NOT NULL,
+    hint text NOT NULL,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    answer_code text NOT NULL,
+    image_url text
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS game_players (
+    id serial PRIMARY KEY,
+    game_id integer NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+    nickname text NOT NULL,
+    team_name text,
+    guest_hash text NOT NULL,
+    joined_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS game_progress (
+    id serial PRIMARY KEY,
+    player_id integer NOT NULL REFERENCES game_players(id) ON DELETE RESTRICT,
+    checkpoint_id integer NOT NULL REFERENCES game_checkpoints(id) ON DELETE RESTRICT,
+    solved_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS game_ratings (
+    id serial PRIMARY KEY,
+    game_id integer NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+    player_id integer NOT NULL REFERENCES game_players(id) ON DELETE RESTRICT,
+    value integer NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS parent_user_id integer");
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_balance integer NOT NULL DEFAULT 10");
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS first_purchase_bonus_granted boolean NOT NULL DEFAULT false");
