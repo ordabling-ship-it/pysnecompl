@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push --force *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr merge *)",
+      "Bash(pnpm --filter @workspace/db run push*)",
+      "mcp__plugin_render_render__trigger_deploy",
+      "mcp__plugin_render_render__update_environment_variables",
+      "mcp__plugin_render_render__create_web_service",
+      "mcp__plugin_render_render__create_postgres"
+    ]
+  }
+}

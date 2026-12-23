@@ -284,7 +284,7 @@ router.get("/analytics/users", async (req, res): Promise<void> => {
         FROM audit_logs WHERE created_at >= $1 AND created_at < $2 AND COALESCE(actor_user_id,tenant_user_id) IS NOT NULL GROUP BY 1),
       pin_counts AS (SELECT owner_user_id, count(*)::int AS pins FROM markers WHERE created_at >= $1 AND created_at < $2 GROUP BY 1),
       payment_counts AS (SELECT creator_user_id, count(*) FILTER (WHERE status='paid')::int AS paid_transactions,
-        sum(currency_total) FILTER (WHERE currency='pln')::bigint AS payments_pln,
+        sum(CASE WHEN currency='pln' THEN currency_total ELSE 0 END)::bigint AS payments_pln,
         jsonb_object_agg(currency, currency_total) AS payments_by_currency FROM (
           SELECT creator_user_id, currency, sum(amount_cents) FILTER (WHERE status='paid')::bigint AS currency_total
           FROM stripe_pin_purchases WHERE created_at >= $1 AND created_at < $2 GROUP BY creator_user_id,currency
@@ -412,8 +412,8 @@ router.get("/analytics/activity", async (req, res): Promise<void> => {
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const listParams = [...params, page.limit, page.offset];
     const [rows, total] = await Promise.all([
-      pool.query(`SELECT a.id,a.event_type AS "eventType",a.actor_user_id AS "actorUserId",actor.name AS "actorName",a.tenant_user_id AS "tenantUserId",tenant.name AS "tenantName",a.details - ${PRIVATE_AUDIT_DETAIL_KEYS} AS details,a.created_at AS "createdAt" FROM audit_logs a LEFT JOIN users actor ON actor.id=a.actor_user_id LEFT JOIN users tenant ON tenant.id=a.tenant_user_id ${where.replaceAll("created_at", "a.created_at").replaceAll("event_type", "a.event_type").replaceAll("details->>", "a.details->>").replaceAll("COALESCE(a.actor_user_id,a.tenant_user_id)", "COALESCE(a.actor_user_id,a.tenant_user_id)")} ORDER BY a.created_at DESC LIMIT $${listParams.length-1} OFFSET $${listParams.length}`, listParams),
-      pool.query(`SELECT count(*)::int AS total FROM audit_logs a ${where.replaceAll("created_at", "a.created_at").replaceAll("event_type", "a.event_type").replaceAll("details->>", "a.details->>")}`, params),
+      pool.query(`SELECT a.id,a.event_type AS "eventType",a.actor_user_id AS "actorUserId",actor.name AS "actorName",a.tenant_user_id AS "tenantUserId",tenant.name AS "tenantName",a.details - ${PRIVATE_AUDIT_DETAIL_KEYS} AS details,a.created_at AS "createdAt" FROM audit_logs a LEFT JOIN users actor ON actor.id=a.actor_user_id LEFT JOIN users tenant ON tenant.id=a.tenant_user_id ${where} ORDER BY a.created_at DESC LIMIT $${listParams.length-1} OFFSET $${params.length}`, listParams),
+      pool.query(`SELECT count(*)::int AS total FROM audit_logs a ${where}`, params),
     ]);
     res.json({ page: page.page, limit: page.limit, total: Number(total.rows[0]?.total ?? 0), rows: rows.rows,
       historyNote: "Dziennik obejmuje tylko zdarzenia zapisane przez aplikację. Brakujących zdarzeń historycznych nie odtwarzamy." });
